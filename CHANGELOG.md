@@ -4,6 +4,27 @@ All notable commit-by-commit progressions for this project are documented in thi
 
 ---
 
+## [76ca903] - 2026-12-26 22:44:10 IST
+
+- **Progression**: `4bbc4f7` --> `6cf4aaf` --> `76ca903`
+- **Old Commit Hash**: `4bbc4f7` (changelog commit: `6cf4aaf`)
+- **New Commit Hash**: `76ca903`
+- **Timestamp (IST)**: `2026-12-26 22:44:10 IST`
+- **Commit Message**: `feat(tasks): replace single action with multi-task daily checklist`
+
+### Progression Summary
+Reworked Today into a multi-task checklist with add, complete, delete, and daily report status.
+Added local task persistence plus 14-day log and report screens with pending task details.
+Removed the old single-action commitment and check-in sheet flow.
+Expanded controller and widget tests for tasks, persistence, reports, login, and fingerprint flows.
+
+### Keylogger Report
+No .log files exist in setup/keylogger/Windows/logs/ beyond .gitkeep.
+The keylogger comparison therefore reports no recorded keyboard activity or windows.
+Task changes were validated via git diff, flutter analyze, and 17 passing tests.
+
+---
+
 ## [4bbc4f7] - 2026-12-26 22:43:50 IST
 
 - **Progression**: `6c21df6` --> `ae4523d` --> `4bbc4f7`
