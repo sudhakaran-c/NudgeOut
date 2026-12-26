@@ -4,6 +4,26 @@ All notable commit-by-commit progressions for this project are documented in thi
 
 ---
 
+## [97f1c48] - 2026-12-26 22:00:20 IST
+
+- **Progression**: `59612f7` --> `b0c71fb` --> `97f1c48`
+- **Old Commit Hash**: `59612f7` (changelog commit: `b0c71fb`)
+- **New Commit Hash**: `97f1c48`
+- **Timestamp (IST)**: `2026-12-26 22:00:20 IST`
+- **Commit Message**: `docs(changelog): remove duplicate header from progression log`
+
+### Progression Summary
+Removed the duplicate Changelog header and BOM left by the previous template merge.
+Kept all existing progression entries intact in a single chronological log.
+Changelog now starts with one clean header for future automated updates.
+
+### Keylogger Report
+No .log file exists in setup/keylogger/Windows/logs/ (only .gitkeep).
+This fix touched only CHANGELOG.md formatting, with no keylogger activity recorded.
+Keylogger comparison remains unavailable until a session log is captured.
+
+---
+
 ## [59612f7] - 2026-12-26 21:58:46 IST
 
 - **Progression**: `eeb0226` --> `043b4fe` --> `59612f7`
