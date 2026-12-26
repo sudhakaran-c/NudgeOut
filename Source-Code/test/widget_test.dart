@@ -1,12 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:nudge_out/main.dart';
-import 'package:nudge_out/models/nudge_models.dart';
 import 'package:nudge_out/state/auth_controller.dart';
 import 'package:nudge_out/state/nudge_controller.dart';
-import 'package:material_ui/material_ui.dart';
 
 import 'fake_auth_store.dart';
 import 'fake_biometric_service.dart';
+import 'fake_task_store.dart';
 
 Future<AuthController> _createSignedInAuth() async {
   final auth = AuthController(
@@ -19,55 +19,100 @@ Future<AuthController> _createSignedInAuth() async {
   return auth;
 }
 
+Future<NudgeController> _createController({
+  DateTime? now,
+  FakeTaskStore? store,
+}) async {
+  final controller = NudgeController(
+    now: now ?? DateTime(2026, 12, 26),
+    store: store ?? FakeTaskStore(),
+  );
+  await controller.initialize();
+  return controller;
+}
+
 void main() {
   group('NudgeController', () {
-    test('computes streak and updates honestly when marking today', () {
-      final controller = NudgeController(
-        now: DateTime(2026, 12, 26),
-        seedSampleData: true,
-      );
+    test('adds tasks, toggles completion, and builds a daily report', () async {
+      final controller = await _createController();
 
-      // Seeded data has 6 consecutive days ending yesterday.
-      expect(controller.summary.currentStreak, 6);
-      expect(controller.todayEntry.status, CheckInStatus.pending);
+      expect(controller.todayReport.hasTasks, isFalse);
+      expect(controller.todayReport.allCompleted, isFalse);
 
-      // Completing today extends the streak to 7.
-      controller.markToday(CheckInStatus.completed, note: 'Got outside early.');
-      expect(controller.summary.currentStreak, 7);
-      expect(controller.todayEntry.status, CheckInStatus.completed);
-      expect(controller.todayEntry.note, 'Got outside early.');
+      await controller.addTask('Study');
+      await controller.addTask('Gym');
+      await controller.addTask('   ');
 
-      // Updating today honestly to missed resets current streak to 0.
-      controller.markToday(CheckInStatus.missed, note: 'Skipped today.');
-      expect(controller.summary.currentStreak, 0);
-      expect(controller.todayEntry.status, CheckInStatus.missed);
+      expect(controller.todayTasks.length, 2);
+      expect(controller.todayReport.completedCount, 0);
+      expect(controller.todayReport.pendingCount, 2);
+      expect(controller.todayReport.pendingTitles, 'Study, Gym');
+      expect(controller.todayReport.allCompleted, isFalse);
+
+      final study = controller.todayTasks.first;
+      await controller.toggleTask(study.id);
+
+      expect(controller.todayReport.completedCount, 1);
+      expect(controller.todayReport.pendingCount, 1);
+      expect(controller.todayReport.pendingTitles, 'Gym');
+      expect(controller.todayReport.allCompleted, isFalse);
+
+      final gym = controller.todayTasks.last;
+      await controller.toggleTask(gym.id);
+
+      expect(controller.todayReport.completedCount, 2);
+      expect(controller.todayReport.pendingCount, 0);
+      expect(controller.todayReport.pendingTitles, isEmpty);
+      expect(controller.todayReport.allCompleted, isTrue);
     });
 
-    test('creates and activates a new single commitment', () {
-      final controller = NudgeController(
-        now: DateTime(2026, 12, 26),
-        seedSampleData: false,
-      );
+    test('removes tasks and clears the day when empty', () async {
+      final controller = await _createController();
+      await controller.addTask('Editing');
 
-      controller.createAndActivateCommitment(
-        title: 'Write 100 words',
-        whyItMatters: 'Builds daily creative momentum.',
-        durationMinutes: 15,
-      );
+      final id = controller.todayTasks.single.id;
+      await controller.removeTask(id);
 
-      expect(controller.activeCommitment.title, 'Write 100 words');
-      expect(controller.activeCommitment.durationMinutes, 15);
+      expect(controller.todayTasks, isEmpty);
+      expect(controller.todayReport.hasTasks, isFalse);
+    });
+
+    test('keeps reports for previous days separately', () async {
+      final controller = await _createController();
+      await controller.addTask('College', dateKey: '2026-12-25');
+      final id = controller.tasksForDate('2026-12-25').single.id;
+      await controller.toggleTask(id, dateKey: '2026-12-25');
+      await controller.addTask('Study', dateKey: '2026-12-25');
+
+      final previous = controller.reportForDate('2026-12-25');
+      expect(previous.total, 2);
+      expect(previous.completedCount, 1);
+      expect(previous.pendingTitles, 'Study');
+      expect(controller.todayReport.hasTasks, isFalse);
+    });
+
+    test('persists tasks and restores them on a cold start', () async {
+      final store = FakeTaskStore();
+      final first = await _createController(store: store);
+      await first.addTask('Study');
+      await first.addTask('Gym');
+      await first.toggleTask(first.todayTasks.first.id);
+      expect(store.writeCount, 3);
+
+      final second = await _createController(store: store);
+
+      expect(second.todayTasks.length, 2);
+      expect(second.todayReport.completedCount, 1);
+      expect(second.todayReport.pendingTitles, 'Gym');
+      expect(second.todayTasks.first.isCompleted, isTrue);
     });
   });
 
   group('NudgeOutApp UI', () {
-    testWidgets('shows Today action, logs completion, and switches tabs', (
+    testWidgets('adds tasks, tracks completion, and shows reports', (
       tester,
     ) async {
-      final controller = NudgeController(
-        now: DateTime(2026, 12, 26),
-        seedSampleData: true,
-      );
+      final controller = await _createController();
       final auth = await _createSignedInAuth();
 
       await tester.pumpWidget(
@@ -76,114 +121,114 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('NudgeOut'), findsOneWidget);
-      expect(find.text('One Action Today'), findsOneWidget);
-      expect(find.text('Step outside for a 10-minute walk'), findsOneWidget);
-      expect(find.text('6d streak'), findsOneWidget);
+      expect(find.text("Today's Tasks"), findsOneWidget);
+      expect(find.text('No tasks for today yet'), findsOneWidget);
+      expect(find.text('No tasks added today.'), findsOneWidget);
 
-      // Tap friction-free check-in button
-      await tester.tap(find.text('I Did It Today'));
+      await tester.enterText(find.byKey(const Key('new_task_field')), 'Study');
+      await tester.tap(find.byKey(const Key('add_task_button')));
       await tester.pumpAndSettle();
+      expect(find.text('Study'), findsWidgets);
+      expect(find.text('1 pending'), findsOneWidget);
+      expect(find.text('Not everything is done yet.'), findsOneWidget);
 
-      expect(find.text('Done'), findsOneWidget);
-      expect(find.text('7d streak'), findsOneWidget);
+      await tester.enterText(find.byKey(const Key('new_task_field')), 'Gym');
+      await tester.tap(find.byKey(const Key('add_task_button')));
+      await tester.pumpAndSettle();
+      expect(find.text('2 pending'), findsOneWidget);
 
-      // Navigate to Log tab
+      await tester.tap(find.byType(CheckboxListTile).at(0));
+      await tester.pumpAndSettle();
+      expect(find.text('1 pending'), findsOneWidget);
+      expect(find.text('1 of 2'), findsOneWidget);
+      expect(find.textContaining('Gym'), findsWidgets);
+
+      await tester.tap(find.byType(CheckboxListTile).at(1));
+      await tester.pumpAndSettle();
+      expect(find.text('0 pending'), findsOneWidget);
+      expect(find.text('All tasks completed.'), findsOneWidget);
+      expect(find.text('Yes'), findsOneWidget);
+
       await tester.tap(find.text('Log'));
       await tester.pumpAndSettle();
-      expect(find.text('Honest Check-In Log'), findsOneWidget);
+      expect(find.text('Daily Reports'), findsOneWidget);
+      expect(find.text('Completed (2)'), findsOneWidget);
+      expect(find.text('Pending (0)'), findsOneWidget);
+      expect(find.text('Nothing'), findsOneWidget);
 
-      // Navigate to Momentum tab
-      await tester.tap(find.text('Momentum'));
+      await tester.tap(find.text('Report'));
       await tester.pumpAndSettle();
-      expect(find.text('Daily Momentum'), findsOneWidget);
-      expect(find.text('Current Streak'), findsOneWidget);
+      expect(find.text('Progress Report'), findsOneWidget);
+      expect(find.text('14-Day Summary'), findsOneWidget);
+      expect(find.text('Overall completion rate: 100%'), findsOneWidget);
     });
 
-    testWidgets(
-      'requires local username/password login and cannot access app after lock',
-      (tester) async {
-        final controller = NudgeController(
-          now: DateTime(2026, 12, 26),
-          seedSampleData: true,
-        );
-        final auth = AuthController(
-          store: FakeAuthStore(),
-          biometrics: FakeBiometricService(available: false),
-          passwordIterations: 25,
-        );
-        await auth.initialize();
+    testWidgets('requires local login and cannot access app after lock', (
+      tester,
+    ) async {
+      final controller = await _createController();
+      final auth = AuthController(
+        store: FakeAuthStore(),
+        biometrics: FakeBiometricService(available: false),
+        passwordIterations: 25,
+      );
+      await auth.initialize();
 
-        await tester.pumpWidget(
-          NudgeOutApp(controller: controller, authController: auth),
-        );
-        await tester.pumpAndSettle();
+      await tester.pumpWidget(
+        NudgeOutApp(controller: controller, authController: auth),
+      );
+      await tester.pumpAndSettle();
 
-        // First launch: account creation with only username and password fields.
-        expect(find.text('Create local account'), findsOneWidget);
-        expect(find.byType(TextField), findsNWidgets(2));
-        expect(find.byKey(const Key('username_field')), findsOneWidget);
-        expect(find.byKey(const Key('password_field')), findsOneWidget);
-        expect(find.byKey(const Key('email_field')), findsNothing);
-        expect(find.text('One Action Today'), findsNothing);
+      expect(find.text('Create local account'), findsOneWidget);
+      expect(find.byType(TextField), findsNWidgets(2));
+      expect(find.byKey(const Key('username_field')), findsOneWidget);
+      expect(find.byKey(const Key('password_field')), findsOneWidget);
+      expect(find.byKey(const Key('email_field')), findsNothing);
+      expect(find.text("Today's Tasks"), findsNothing);
 
-        // Empty submit is rejected and stays locked.
-        await tester.tap(find.byKey(const Key('auth_submit_button')));
-        await tester.pumpAndSettle();
-        expect(find.byKey(const Key('auth_error')), findsOneWidget);
-        expect(find.text('One Action Today'), findsNothing);
+      await tester.tap(find.byKey(const Key('auth_submit_button')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('auth_error')), findsOneWidget);
+      expect(find.text("Today's Tasks"), findsNothing);
 
-        // Create the local account and reach the app.
-        await tester.enterText(
-          find.byKey(const Key('username_field')),
-          'owner',
-        );
-        await tester.enterText(
-          find.byKey(const Key('password_field')),
-          'secret123',
-        );
-        await tester.tap(find.byKey(const Key('auth_submit_button')));
-        await tester.pumpAndSettle();
-        expect(find.text('One Action Today'), findsOneWidget);
+      await tester.enterText(find.byKey(const Key('username_field')), 'owner');
+      await tester.enterText(
+        find.byKey(const Key('password_field')),
+        'secret123',
+      );
+      await tester.tap(find.byKey(const Key('auth_submit_button')));
+      await tester.pumpAndSettle();
+      expect(find.text("Today's Tasks"), findsOneWidget);
 
-        // Lock the app again; the app content is hidden behind login.
-        await tester.tap(find.byKey(const Key('sign_out_button')));
-        await tester.pumpAndSettle();
-        expect(find.text('Welcome back'), findsOneWidget);
-        expect(find.byType(TextField), findsNWidgets(2));
-        expect(find.text('One Action Today'), findsNothing);
+      await tester.tap(find.byKey(const Key('sign_out_button')));
+      await tester.pumpAndSettle();
+      expect(find.text('Welcome back'), findsOneWidget);
+      expect(find.byType(TextField), findsNWidgets(2));
+      expect(find.text("Today's Tasks"), findsNothing);
 
-        // Wrong password is rejected.
-        await tester.enterText(
-          find.byKey(const Key('username_field')),
-          'owner',
-        );
-        await tester.enterText(
-          find.byKey(const Key('password_field')),
-          'wrongpass',
-        );
-        await tester.tap(find.byKey(const Key('auth_submit_button')));
-        await tester.pumpAndSettle();
-        expect(find.text('Incorrect username or password.'), findsOneWidget);
-        expect(find.text('One Action Today'), findsNothing);
+      await tester.enterText(find.byKey(const Key('username_field')), 'owner');
+      await tester.enterText(
+        find.byKey(const Key('password_field')),
+        'wrongpass',
+      );
+      await tester.tap(find.byKey(const Key('auth_submit_button')));
+      await tester.pumpAndSettle();
+      expect(find.text('Incorrect username or password.'), findsOneWidget);
+      expect(find.text("Today's Tasks"), findsNothing);
 
-        // Correct credentials unlock the app.
-        await tester.enterText(
-          find.byKey(const Key('password_field')),
-          'secret123',
-        );
-        await tester.tap(find.byKey(const Key('auth_submit_button')));
-        await tester.pumpAndSettle();
-        expect(find.text('One Action Today'), findsOneWidget);
-      },
-    );
+      await tester.enterText(
+        find.byKey(const Key('password_field')),
+        'secret123',
+      );
+      await tester.tap(find.byKey(const Key('auth_submit_button')));
+      await tester.pumpAndSettle();
+      expect(find.text("Today's Tasks"), findsOneWidget);
+    });
 
     testWidgets('enables fingerprint unlock and unlocks the locked app', (
       tester,
     ) async {
-      final controller = NudgeController(
-        now: DateTime(2026, 12, 26),
-        seedSampleData: true,
-      );
+      final controller = await _createController();
       final store = FakeAuthStore();
       final biometrics = FakeBiometricService(available: true, result: true);
       final auth = AuthController(
@@ -219,12 +264,12 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text('One Action Today'), findsNothing);
+      expect(find.text("Today's Tasks"), findsNothing);
 
       biometrics.result = true;
       await tester.tap(find.byKey(const Key('biometric_unlock_button')));
       await tester.pumpAndSettle();
-      expect(find.text('One Action Today'), findsOneWidget);
+      expect(find.text("Today's Tasks"), findsOneWidget);
       expect(auth.status, AuthStatus.signedIn);
     });
   });

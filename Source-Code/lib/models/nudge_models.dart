@@ -1,104 +1,67 @@
 import 'package:flutter/foundation.dart';
 
-/// Represents the honest daily check-in state for a commitment.
-enum CheckInStatus {
-  pending,
-  completed,
-  missed,
-}
-
-/// A single, non-negotiable daily action the user is focusing on.
+/// A single task the user plans to complete on one day.
 @immutable
-class DailyCommitment {
-  const DailyCommitment({
+class DailyTask {
+  const DailyTask({
     required this.id,
     required this.title,
-    required this.whyItMatters,
-    required this.durationMinutes,
-    required this.createdAt,
+    this.isCompleted = false,
   });
 
   final String id;
   final String title;
-  final String whyItMatters;
-  final int durationMinutes;
-  final DateTime createdAt;
+  final bool isCompleted;
 
-  DailyCommitment copyWith({
-    String? id,
-    String? title,
-    String? whyItMatters,
-    int? durationMinutes,
-    DateTime? createdAt,
-  }) {
-    return DailyCommitment(
-      id: id ?? this.id,
+  DailyTask copyWith({String? title, bool? isCompleted}) {
+    return DailyTask(
+      id: id,
       title: title ?? this.title,
-      whyItMatters: whyItMatters ?? this.whyItMatters,
-      durationMinutes: durationMinutes ?? this.durationMinutes,
-      createdAt: createdAt ?? this.createdAt,
+      isCompleted: isCompleted ?? this.isCompleted,
     );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {'id': id, 'title': title, 'isCompleted': isCompleted};
+  }
+
+  factory DailyTask.fromJson(Map<String, dynamic> json) {
+    final id = json['id'];
+    final title = json['title'];
+    final isCompleted = json['isCompleted'];
+    if (id is! String ||
+        title is! String ||
+        isCompleted is! bool ||
+        id.isEmpty ||
+        title.isEmpty) {
+      throw const FormatException('Invalid stored task');
+    }
+    return DailyTask(id: id, title: title, isCompleted: isCompleted);
   }
 }
 
-/// An individual day's check-in record, editable honestly at any time.
+/// The end-of-day report for a single date.
 @immutable
-class CheckInEntry {
-  const CheckInEntry({
-    required this.dateKey,
-    required this.commitmentId,
-    required this.commitmentTitle,
-    required this.status,
-    this.note = '',
-    required this.updatedAt,
-  });
+class DayReport {
+  const DayReport({required this.dateKey, required this.tasks});
 
   final String dateKey;
-  final String commitmentId;
-  final String commitmentTitle;
-  final CheckInStatus status;
-  final String note;
-  final DateTime updatedAt;
+  final List<DailyTask> tasks;
 
-  CheckInEntry copyWith({
-    String? dateKey,
-    String? commitmentId,
-    String? commitmentTitle,
-    CheckInStatus? status,
-    String? note,
-    DateTime? updatedAt,
-  }) {
-    return CheckInEntry(
-      dateKey: dateKey ?? this.dateKey,
-      commitmentId: commitmentId ?? this.commitmentId,
-      commitmentTitle: commitmentTitle ?? this.commitmentTitle,
-      status: status ?? this.status,
-      note: note ?? this.note,
-      updatedAt: updatedAt ?? this.updatedAt,
-    );
-  }
-}
+  int get total => tasks.length;
+  int get completedCount => tasks.where((task) => task.isCompleted).length;
+  int get pendingCount => total - completedCount;
+  bool get hasTasks => total > 0;
+  bool get allCompleted => hasTasks && pendingCount == 0;
+  double get completionRate => total == 0 ? 0 : completedCount / total;
 
-/// Computed momentum metrics for the user's consistency overview.
-@immutable
-class MomentumSummary {
-  const MomentumSummary({
-    required this.currentStreak,
-    required this.bestStreak,
-    required this.completedLast14Days,
-    required this.missedLast14Days,
-    required this.consistencyRate,
-    required this.momentumLabel,
-    required this.accountabilityMessage,
-  });
+  List<DailyTask> get completedTasks =>
+      List.unmodifiable(tasks.where((task) => task.isCompleted));
 
-  final int currentStreak;
-  final int bestStreak;
-  final int completedLast14Days;
-  final int missedLast14Days;
-  final double consistencyRate;
-  final String momentumLabel;
-  final String accountabilityMessage;
+  List<DailyTask> get pendingTasks =>
+      List.unmodifiable(tasks.where((task) => !task.isCompleted));
+
+  String get pendingTitles => pendingTasks.map((task) => task.title).join(', ');
 }
 
 /// Formats a [DateTime] as a canonical `YYYY-MM-DD` key.

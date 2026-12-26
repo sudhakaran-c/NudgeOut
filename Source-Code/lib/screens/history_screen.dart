@@ -1,28 +1,25 @@
 import 'package:material_ui/material_ui.dart';
+
 import '../models/nudge_models.dart';
 import '../state/nudge_controller.dart';
 import '../theme/nudge_theme.dart';
-import '../widgets/check_in_sheet.dart';
 
-/// 14-day honest check-in log where any day can be updated without friction.
+/// A simple day-by-day report of completed and pending tasks.
 class HistoryScreen extends StatelessWidget {
-  const HistoryScreen({
-    super.key,
-    required this.controller,
-  });
+  const HistoryScreen({super.key, required this.controller});
 
   final NudgeController controller;
 
   @override
   Widget build(BuildContext context) {
-    final dates = controller.recentDates(days: 14);
-    final todayKey = controller.todayKey;
+    final dates = controller.recentDates();
+    final reports = controller.recentReports;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
       children: [
         const Text(
-          'Honest Check-In Log',
+          'Daily Reports',
           style: TextStyle(
             fontSize: 24,
             fontWeight: FontWeight.w800,
@@ -32,39 +29,16 @@ class HistoryScreen extends StatelessWidget {
         ),
         const SizedBox(height: 4),
         const Text(
-          'Tap any day to update missed or completed entries honestly.',
+          'Last 14 days — see what was completed and what was left pending.',
           style: TextStyle(fontSize: 13, color: NudgeTheme.mutedInk),
         ),
         const SizedBox(height: 16),
-        for (int i = 0; i < dates.length; i++) ...[
-          _DayLogTile(
+        for (var i = 0; i < reports.length; i++) ...[
+          _DayReportCard(
             date: dates[i],
-            isToday: formatDateKey(dates[i]) == todayKey,
-            isYesterday: i == 1,
-            entry: controller.entryForDate(formatDateKey(dates[i])),
-            onTap: () {
-              final key = formatDateKey(dates[i]);
-              final existing = controller.entryForDate(key);
-              final label = formatDateKey(dates[i]) == todayKey
-                  ? 'Today'
-                  : _shortDate(dates[i]);
-              showModalBottomSheet<void>(
-                context: context,
-                isScrollControlled: true,
-                backgroundColor: NudgeTheme.surface,
-                shape: const RoundedRectangleBorder(
-                  borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-                ),
-                builder: (_) => CheckInEditSheet(
-                  dateLabel: label,
-                  dateKey: key,
-                  initialStatus: existing?.status ?? CheckInStatus.pending,
-                  initialNote: existing?.note ?? '',
-                  onSave: (status, note) =>
-                      controller.updateEntry(key, status, note: note),
-                ),
-              );
-            },
+            report: reports[i],
+            title: _dayTitle(dates[i], i),
+            showDate: i > 1,
           ),
           const SizedBox(height: 10),
         ],
@@ -72,140 +46,113 @@ class HistoryScreen extends StatelessWidget {
     );
   }
 
-  String _shortDate(DateTime date) {
-    const months = [
-      'Jan',
-      'Feb',
-      'Mar',
-      'Apr',
-      'May',
-      'Jun',
-      'Jul',
-      'Aug',
-      'Sep',
-      'Oct',
-      'Nov',
-      'Dec',
-    ];
-    return '${months[date.month - 1]} ${date.day}';
+  String _dayTitle(DateTime date, int index) {
+    if (index == 0) return 'Today';
+    if (index == 1) return 'Yesterday';
+    const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    return weekdays[date.weekday - 1];
   }
 }
 
-class _DayLogTile extends StatelessWidget {
-  const _DayLogTile({
+class _DayReportCard extends StatelessWidget {
+  const _DayReportCard({
     required this.date,
-    required this.isToday,
-    required this.isYesterday,
-    required this.entry,
-    required this.onTap,
+    required this.report,
+    required this.title,
+    required this.showDate,
   });
 
   final DateTime date;
-  final bool isToday;
-  final bool isYesterday;
-  final CheckInEntry? entry;
-  final VoidCallback onTap;
+  final DayReport report;
+  final String title;
+  final bool showDate;
 
   @override
   Widget build(BuildContext context) {
-    final status = entry?.status ?? CheckInStatus.pending;
-    final (icon, bg, fg, statusText) = switch (status) {
-      CheckInStatus.completed => (
-        Icons.check_circle_rounded,
-        NudgeTheme.sageSoft,
-        NudgeTheme.sage,
-        'Completed',
-      ),
-      CheckInStatus.missed => (
-        Icons.cancel_rounded,
-        NudgeTheme.ochreSoft,
-        NudgeTheme.ochre,
-        'Missed',
-      ),
-      CheckInStatus.pending => (
-        Icons.radio_button_unchecked_rounded,
-        NudgeTheme.canvas,
-        NudgeTheme.mutedInk,
-        'Unlogged',
-      ),
-    };
-
-    final title = isToday
-        ? 'Today'
-        : isYesterday
-            ? 'Yesterday'
-            : _weekdayAndDate(date);
+    final hasTasks = report.hasTasks;
+    final completedTitles = report.completedTasks
+        .map((task) => task.title)
+        .join(', ');
+    final pendingTitles = report.pendingTasks.isEmpty
+        ? 'Nothing'
+        : report.pendingTitles;
 
     return Card(
-      child: InkWell(
-        borderRadius: BorderRadius.circular(18),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          child: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: bg,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(icon, color: fg, size: 20),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        color: NudgeTheme.ink,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: NudgeTheme.ink,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      entry?.note.isNotEmpty == true
-                          ? entry!.note
-                          : 'Tap to log or add an honest note',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: entry?.note.isNotEmpty == true
-                            ? NudgeTheme.ink
-                            : NudgeTheme.mutedInk,
-                      ),
-                    ),
-                  ],
+                      if (showDate)
+                        Text(
+                          _shortDate(date),
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: NudgeTheme.mutedInk,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                _StatusBadge(report: report),
+              ],
+            ),
+            if (!hasTasks)
+              const Padding(
+                padding: EdgeInsets.only(top: 10),
+                child: Text(
+                  'No tasks were added for this day.',
+                  style: TextStyle(fontSize: 13, color: NudgeTheme.mutedInk),
+                ),
+              )
+            else ...[
+              const SizedBox(height: 12),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: LinearProgressIndicator(
+                  value: report.completionRate,
+                  minHeight: 6,
+                  backgroundColor: NudgeTheme.emberSoft,
+                  color: NudgeTheme.graphite,
                 ),
               ),
-              const SizedBox(width: 8),
-              Text(
-                statusText,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: fg,
-                ),
+              const SizedBox(height: 12),
+              _InfoRow(
+                label: 'All completed',
+                value: report.allCompleted ? 'Yes' : 'No',
               ),
-              const SizedBox(width: 4),
-              const Icon(
-                Icons.chevron_right_rounded,
-                size: 18,
-                color: NudgeTheme.mutedInk,
+              const SizedBox(height: 6),
+              _InfoRow(
+                label: 'Completed (${report.completedCount})',
+                value: completedTitles.isEmpty ? 'None' : completedTitles,
+              ),
+              const SizedBox(height: 6),
+              _InfoRow(
+                label: 'Pending (${report.pendingCount})',
+                value: pendingTitles,
               ),
             ],
-          ),
+          ],
         ),
       ),
     );
   }
 
-  String _weekdayAndDate(DateTime d) {
-    const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  String _shortDate(DateTime d) {
     const months = [
       'Jan',
       'Feb',
@@ -220,6 +167,79 @@ class _DayLogTile extends StatelessWidget {
       'Nov',
       'Dec',
     ];
-    return '${weekdays[d.weekday - 1]}, ${months[d.month - 1]} ${d.day}';
+    return '${months[d.month - 1]} ${d.day}, ${d.year}';
+  }
+}
+
+class _StatusBadge extends StatelessWidget {
+  const _StatusBadge({required this.report});
+
+  final DayReport report;
+
+  @override
+  Widget build(BuildContext context) {
+    final (label, bg) = !report.hasTasks
+        ? ('No tasks', NudgeTheme.canvas)
+        : report.allCompleted
+        ? ('All done', NudgeTheme.sageSoft)
+        : (
+            '${report.completedCount}/${report.total} done',
+            NudgeTheme.ochreSoft,
+          );
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: NudgeTheme.border),
+      ),
+      child: Text(
+        label,
+        style: const TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+          color: NudgeTheme.graphite,
+        ),
+      ),
+    );
+  }
+}
+
+class _InfoRow extends StatelessWidget {
+  const _InfoRow({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 110,
+          child: Text(
+            label,
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: NudgeTheme.mutedInk,
+            ),
+          ),
+        ),
+        Expanded(
+          child: Text(
+            value,
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+              height: 1.35,
+              color: NudgeTheme.ink,
+            ),
+          ),
+        ),
+      ],
+    );
   }
 }

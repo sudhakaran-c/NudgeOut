@@ -1,28 +1,39 @@
 import 'package:material_ui/material_ui.dart';
+
 import '../models/nudge_models.dart';
 import '../state/nudge_controller.dart';
 import '../theme/nudge_theme.dart';
 
-/// Clear summary of daily momentum, streaks, and 14-day consistency.
-class MomentumScreen extends StatelessWidget {
-  const MomentumScreen({
-    super.key,
-    required this.controller,
-  });
+/// A clear 14-day summary of completed and pending tasks.
+class ReportScreen extends StatelessWidget {
+  const ReportScreen({super.key, required this.controller});
 
   final NudgeController controller;
 
   @override
   Widget build(BuildContext context) {
-    final summary = controller.summary;
-    final dates = controller.recentDates(days: 14).reversed.toList();
-    final ratePercent = (summary.consistencyRate * 100).round();
+    final dates = controller.recentDates();
+    final reports = controller.recentReports;
+    final activeReports = reports.where((report) => report.hasTasks).toList();
+    final totalCompleted = activeReports.fold<int>(
+      0,
+      (sum, report) => sum + report.completedCount,
+    );
+    final totalPending = activeReports.fold<int>(
+      0,
+      (sum, report) => sum + report.pendingCount,
+    );
+    final totalTasks = totalCompleted + totalPending;
+    final allDoneDays = activeReports.where((r) => r.allCompleted).length;
+    final rate = totalTasks == 0
+        ? 0
+        : (totalCompleted / totalTasks * 100).round();
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
       children: [
         const Text(
-          'Daily Momentum',
+          'Progress Report',
           style: TextStyle(
             fontSize: 24,
             fontWeight: FontWeight.w800,
@@ -32,42 +43,40 @@ class MomentumScreen extends StatelessWidget {
         ),
         const SizedBox(height: 4),
         const Text(
-          'Steady discipline over perfection. Every honest day counts.',
+          'A simple look at the last 14 days. Completed, pending, done.',
           style: TextStyle(fontSize: 13, color: NudgeTheme.mutedInk),
         ),
         const SizedBox(height: 18),
-
-        // 3 key metrics
         Row(
           children: [
             Expanded(
               child: _MetricCard(
-                label: 'Current Streak',
-                value: '${summary.currentStreak}d',
-                accent: NudgeTheme.ember,
+                label: 'Completed',
+                value: '$totalCompleted',
+                accent: NudgeTheme.graphite,
               ),
             ),
             const SizedBox(width: 10),
             Expanded(
               child: _MetricCard(
-                label: 'Best Streak',
-                value: '${summary.bestStreak}d',
-                accent: NudgeTheme.ink,
+                label: 'Pending',
+                value: '$totalPending',
+                accent: NudgeTheme.ochre,
               ),
             ),
             const SizedBox(width: 10),
             Expanded(
               child: _MetricCard(
-                label: 'Consistency',
-                value: '$ratePercent%',
+                label: 'All-clear days',
+                value: activeReports.isEmpty
+                    ? '0'
+                    : '$allDoneDays/${activeReports.length}',
                 accent: NudgeTheme.sage,
               ),
             ),
           ],
         ),
         const SizedBox(height: 16),
-
-        // 14-day visual rhythm strip
         Card(
           child: Padding(
             padding: const EdgeInsets.all(18),
@@ -82,32 +91,28 @@ class MomentumScreen extends StatelessWidget {
                     color: NudgeTheme.ink,
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 14),
                 Row(
                   children: [
-                    for (int i = 0; i < dates.length; i++) ...[
+                    for (var i = 0; i < dates.length; i++) ...[
                       if (i > 0) const SizedBox(width: 4),
                       Expanded(
-                        child: _RhythmDot(
+                        child: _DayBar(
                           dayNumber: '${dates[i].day}',
-                          status:
-                              controller
-                                  .entryForDate(formatDateKey(dates[i]))
-                                  ?.status ??
-                              CheckInStatus.pending,
+                          report: reports[i],
                         ),
                       ),
                     ],
                   ],
                 ),
                 const SizedBox(height: 14),
-                Row(
-                  children: const [
-                    _LegendItem(color: NudgeTheme.sage, label: 'Completed'),
-                    SizedBox(width: 16),
-                    _LegendItem(color: NudgeTheme.ochre, label: 'Missed'),
-                    SizedBox(width: 16),
-                    _LegendItem(color: NudgeTheme.border, label: 'Unlogged'),
+                const Row(
+                  children: [
+                    _LegendItem(color: NudgeTheme.graphite, label: 'All done'),
+                    SizedBox(width: 14),
+                    _LegendItem(color: NudgeTheme.ochre, label: 'Partial'),
+                    SizedBox(width: 14),
+                    _LegendItem(color: NudgeTheme.emberSoft, label: 'No tasks'),
                   ],
                 ),
               ],
@@ -115,8 +120,6 @@ class MomentumScreen extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 16),
-
-        // Honest breakdown card
         Card(
           child: Padding(
             padding: const EdgeInsets.all(18),
@@ -124,7 +127,7 @@ class MomentumScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  '14-Day Breakdown',
+                  '14-Day Summary',
                   style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w700,
@@ -132,20 +135,24 @@ class MomentumScreen extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 12),
-                _BreakdownRow(
-                  label: 'Completed check-ins',
-                  count: summary.completedLast14Days,
-                  color: NudgeTheme.sage,
+                _SummaryRow(
+                  label: 'Days with tasks',
+                  value: '${activeReports.length}',
                 ),
                 const SizedBox(height: 8),
-                _BreakdownRow(
-                  label: 'Missed days (logged honestly)',
-                  count: summary.missedLast14Days,
-                  color: NudgeTheme.ochre,
+                _SummaryRow(
+                  label: 'Days where everything was completed',
+                  value: '$allDoneDays',
                 ),
+                const SizedBox(height: 8),
+                _SummaryRow(label: 'Tasks completed', value: '$totalCompleted'),
+                const SizedBox(height: 8),
+                _SummaryRow(label: 'Tasks pending', value: '$totalPending'),
                 const Divider(height: 24, color: NudgeTheme.border),
                 Text(
-                  'Active focus: ${controller.activeCommitment.title}',
+                  totalTasks == 0
+                      ? 'Add tasks on the Today tab to start your report.'
+                      : 'Overall completion rate: $rate%',
                   style: const TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
@@ -183,7 +190,7 @@ class _MetricCard extends StatelessWidget {
             Text(
               value,
               style: TextStyle(
-                fontSize: 24,
+                fontSize: 22,
                 fontWeight: FontWeight.w800,
                 color: accent,
               ),
@@ -192,7 +199,7 @@ class _MetricCard extends StatelessWidget {
             Text(
               label,
               style: const TextStyle(
-                fontSize: 12,
+                fontSize: 11,
                 fontWeight: FontWeight.w600,
                 color: NudgeTheme.mutedInk,
               ),
@@ -204,43 +211,53 @@ class _MetricCard extends StatelessWidget {
   }
 }
 
-class _RhythmDot extends StatelessWidget {
-  const _RhythmDot({
-    required this.dayNumber,
-    required this.status,
-  });
+class _DayBar extends StatelessWidget {
+  const _DayBar({required this.dayNumber, required this.report});
 
   final String dayNumber;
-  final CheckInStatus status;
+  final DayReport report;
 
   @override
   Widget build(BuildContext context) {
-    final (bg, fg) = switch (status) {
-      CheckInStatus.completed => (NudgeTheme.sage, Colors.white),
-      CheckInStatus.missed => (NudgeTheme.ochreSoft, NudgeTheme.ochre),
-      CheckInStatus.pending => (NudgeTheme.canvas, NudgeTheme.mutedInk),
-    };
+    final Color fillColor;
+    if (report.allCompleted) {
+      fillColor = NudgeTheme.graphite;
+    } else if (report.hasTasks) {
+      fillColor = NudgeTheme.ochre;
+    } else {
+      fillColor = NudgeTheme.emberSoft;
+    }
+    final fillFactor = report.hasTasks
+        ? report.completionRate.clamp(0.2, 1.0).toDouble()
+        : 1.0;
 
     return Column(
       children: [
         Container(
-          width: 18,
-          height: 28,
+          height: 30,
           decoration: BoxDecoration(
-            color: bg,
-            borderRadius: BorderRadius.circular(6),
-            border: status == CheckInStatus.pending
-                ? Border.all(color: NudgeTheme.border)
-                : null,
+            color: report.hasTasks ? NudgeTheme.canvas : NudgeTheme.emberSoft,
+            borderRadius: BorderRadius.circular(7),
+            border: Border.all(color: NudgeTheme.border),
           ),
-          alignment: Alignment.center,
-          child: Text(
-            dayNumber,
-            style: TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.w700,
-              color: fg,
+          alignment: Alignment.bottomCenter,
+          child: FractionallySizedBox(
+            heightFactor: fillFactor,
+            child: Container(
+              decoration: BoxDecoration(
+                color: fillColor,
+                borderRadius: BorderRadius.circular(6),
+              ),
             ),
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          dayNumber,
+          style: const TextStyle(
+            fontSize: 10,
+            fontWeight: FontWeight.w600,
+            color: NudgeTheme.mutedInk,
           ),
         ),
       ],
@@ -265,6 +282,7 @@ class _LegendItem extends StatelessWidget {
           decoration: BoxDecoration(
             color: color,
             borderRadius: BorderRadius.circular(3),
+            border: Border.all(color: NudgeTheme.border),
           ),
         ),
         const SizedBox(width: 6),
@@ -277,32 +295,29 @@ class _LegendItem extends StatelessWidget {
   }
 }
 
-class _BreakdownRow extends StatelessWidget {
-  const _BreakdownRow({
-    required this.label,
-    required this.count,
-    required this.color,
-  });
+class _SummaryRow extends StatelessWidget {
+  const _SummaryRow({required this.label, required this.value});
 
   final String label;
-  final int count;
-  final Color color;
+  final String value;
 
   @override
   Widget build(BuildContext context) {
     return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          label,
-          style: const TextStyle(fontSize: 13, color: NudgeTheme.mutedInk),
+        Expanded(
+          child: Text(
+            label,
+            style: const TextStyle(fontSize: 13, color: NudgeTheme.mutedInk),
+          ),
         ),
         Text(
-          '$count',
-          style: TextStyle(
-            fontSize: 15,
+          value,
+          style: const TextStyle(
+            fontSize: 14,
             fontWeight: FontWeight.w700,
-            color: color,
+            color: NudgeTheme.ink,
           ),
         ),
       ],

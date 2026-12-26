@@ -3,10 +3,10 @@ import 'package:material_ui/material_ui.dart';
 import '../state/nudge_controller.dart';
 import '../theme/nudge_theme.dart';
 import 'history_screen.dart';
-import 'momentum_screen.dart';
+import 'report_screen.dart';
 import 'today_screen.dart';
 
-/// Root navigation shell with 3 focused tabs: Today, Log, Momentum.
+/// Root navigation shell with 3 focused tabs: Today, Log, Report.
 class HomeShell extends StatefulWidget {
   const HomeShell({
     super.key,
@@ -40,7 +40,7 @@ class _HomeShellState extends State<HomeShell> {
         final pages = [
           TodayScreen(controller: widget.controller),
           HistoryScreen(controller: widget.controller),
-          MomentumScreen(controller: widget.controller),
+          ReportScreen(controller: widget.controller),
         ];
 
         return Scaffold(
@@ -124,7 +124,7 @@ class _HomeShellState extends State<HomeShell> {
                   Icons.insights_rounded,
                   color: NudgeTheme.ember,
                 ),
-                label: 'Momentum',
+                label: 'Report',
               ),
             ],
           ),

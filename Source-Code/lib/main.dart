@@ -30,6 +30,9 @@ class _NudgeOutAppState extends State<NudgeOutApp> {
   void initState() {
     super.initState();
     _controller = widget.controller ?? NudgeController();
+    if (!_controller.isInitialized) {
+      _controller.initialize();
+    }
     _ownsAuthController = widget.authController == null;
     _authController = widget.authController ?? AuthController();
     if (_authController.status == AuthStatus.loading) {
