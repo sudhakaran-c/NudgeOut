@@ -24,10 +24,6 @@ Log comparison will begin once the Windows keylogger captures a session.
 
 ---
 
-﻿# Changelog
-
----
-
 ## [eeb0226] - 2026-12-26 21:46:08 IST
 
 - **Progression**: `initial` --> `eeb0226`
