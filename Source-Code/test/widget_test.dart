@@ -1,7 +1,18 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nudge_out/main.dart';
 import 'package:nudge_out/models/nudge_models.dart';
+import 'package:nudge_out/state/auth_controller.dart';
 import 'package:nudge_out/state/nudge_controller.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'fake_auth_store.dart';
+
+Future<AuthController> _createSignedInAuth() async {
+  final auth = AuthController(store: FakeAuthStore(), passwordIterations: 25);
+  await auth.initialize();
+  await auth.createAccount(username: 'owner', password: 'secret123');
+  return auth;
+}
 
 void main() {
   group('NudgeController', () {
@@ -52,8 +63,12 @@ void main() {
         now: DateTime(2026, 12, 26),
         seedSampleData: true,
       );
+      final auth = await _createSignedInAuth();
 
-      await tester.pumpWidget(NudgeOutApp(controller: controller));
+      await tester.pumpWidget(
+        NudgeOutApp(controller: controller, authController: auth),
+      );
+      await tester.pumpAndSettle();
 
       expect(find.text('NudgeOut'), findsOneWidget);
       expect(find.text('One Action Today'), findsOneWidget);
@@ -78,5 +93,82 @@ void main() {
       expect(find.text('Daily Momentum'), findsOneWidget);
       expect(find.text('Current Streak'), findsOneWidget);
     });
+
+    testWidgets(
+      'requires local username/password login and cannot access app after lock',
+      (tester) async {
+        final controller = NudgeController(
+          now: DateTime(2026, 12, 26),
+          seedSampleData: true,
+        );
+        final auth = AuthController(
+          store: FakeAuthStore(),
+          passwordIterations: 25,
+        );
+        await auth.initialize();
+
+        await tester.pumpWidget(
+          NudgeOutApp(controller: controller, authController: auth),
+        );
+        await tester.pumpAndSettle();
+
+        // First launch: account creation with only username and password fields.
+        expect(find.text('Create local account'), findsOneWidget);
+        expect(find.byType(TextField), findsNWidgets(2));
+        expect(find.byKey(const Key('username_field')), findsOneWidget);
+        expect(find.byKey(const Key('password_field')), findsOneWidget);
+        expect(find.byKey(const Key('email_field')), findsNothing);
+        expect(find.text('One Action Today'), findsNothing);
+
+        // Empty submit is rejected and stays locked.
+        await tester.tap(find.byKey(const Key('auth_submit_button')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('auth_error')), findsOneWidget);
+        expect(find.text('One Action Today'), findsNothing);
+
+        // Create the local account and reach the app.
+        await tester.enterText(
+          find.byKey(const Key('username_field')),
+          'owner',
+        );
+        await tester.enterText(
+          find.byKey(const Key('password_field')),
+          'secret123',
+        );
+        await tester.tap(find.byKey(const Key('auth_submit_button')));
+        await tester.pumpAndSettle();
+        expect(find.text('One Action Today'), findsOneWidget);
+
+        // Lock the app again; the app content is hidden behind login.
+        await tester.tap(find.byKey(const Key('sign_out_button')));
+        await tester.pumpAndSettle();
+        expect(find.text('Welcome back'), findsOneWidget);
+        expect(find.byType(TextField), findsNWidgets(2));
+        expect(find.text('One Action Today'), findsNothing);
+
+        // Wrong password is rejected.
+        await tester.enterText(
+          find.byKey(const Key('username_field')),
+          'owner',
+        );
+        await tester.enterText(
+          find.byKey(const Key('password_field')),
+          'wrongpass',
+        );
+        await tester.tap(find.byKey(const Key('auth_submit_button')));
+        await tester.pumpAndSettle();
+        expect(find.text('Incorrect username or password.'), findsOneWidget);
+        expect(find.text('One Action Today'), findsNothing);
+
+        // Correct credentials unlock the app.
+        await tester.enterText(
+          find.byKey(const Key('password_field')),
+          'secret123',
+        );
+        await tester.tap(find.byKey(const Key('auth_submit_button')));
+        await tester.pumpAndSettle();
+        expect(find.text('One Action Today'), findsOneWidget);
+      },
+    );
   });
 }

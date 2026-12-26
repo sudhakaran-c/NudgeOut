@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+
 import '../state/nudge_controller.dart';
 import '../theme/nudge_theme.dart';
 import 'history_screen.dart';
@@ -7,12 +8,10 @@ import 'today_screen.dart';
 
 /// Root navigation shell with 3 focused tabs: Today, Log, Momentum.
 class HomeShell extends StatefulWidget {
-  const HomeShell({
-    super.key,
-    required this.controller,
-  });
+  const HomeShell({super.key, required this.controller, this.onSignOut});
 
   final NudgeController controller;
+  final VoidCallback? onSignOut;
 
   @override
   State<HomeShell> createState() => _HomeShellState();
@@ -45,11 +44,29 @@ class _HomeShellState extends State<HomeShell> {
                 Text('NudgeOut'),
               ],
             ),
+            actions: [
+              if (widget.onSignOut != null)
+                IconButton(
+                  key: const Key('sign_out_button'),
+                  tooltip: 'Lock app',
+                  onPressed: widget.onSignOut,
+                  icon: const Icon(Icons.lock_outline_rounded),
+                ),
+            ],
           ),
-          body: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 520),
-              child: pages[_selectedIndex],
+          body: DecoratedBox(
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [NudgeTheme.canvas, Color(0xFFE9ECF0)],
+              ),
+            ),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 520),
+                child: pages[_selectedIndex],
+              ),
             ),
           ),
           bottomNavigationBar: NavigationBar(
@@ -60,17 +77,26 @@ class _HomeShellState extends State<HomeShell> {
             destinations: const [
               NavigationDestination(
                 icon: Icon(Icons.today_outlined),
-                selectedIcon: Icon(Icons.today_rounded, color: NudgeTheme.ember),
+                selectedIcon: Icon(
+                  Icons.today_rounded,
+                  color: NudgeTheme.ember,
+                ),
                 label: 'Today',
               ),
               NavigationDestination(
                 icon: Icon(Icons.history_outlined),
-                selectedIcon: Icon(Icons.history_rounded, color: NudgeTheme.ember),
+                selectedIcon: Icon(
+                  Icons.history_rounded,
+                  color: NudgeTheme.ember,
+                ),
                 label: 'Log',
               ),
               NavigationDestination(
                 icon: Icon(Icons.insights_outlined),
-                selectedIcon: Icon(Icons.insights_rounded, color: NudgeTheme.ember),
+                selectedIcon: Icon(
+                  Icons.insights_rounded,
+                  color: NudgeTheme.ember,
+                ),
                 label: 'Momentum',
               ),
             ],
