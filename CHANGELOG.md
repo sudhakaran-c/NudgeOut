@@ -1,3 +1,29 @@
+# Changelog
+
+All notable commit-by-commit progressions for this project are documented in this file (most recent first).
+
+---
+
+## [59612f7] - 2026-12-26 21:58:46 IST
+
+- **Progression**: `eeb0226` --> `043b4fe` --> `59612f7`
+- **Old Commit Hash**: `eeb0226` (changelog commit: `043b4fe`)
+- **New Commit Hash**: `59612f7`
+- **Timestamp (IST)**: `2026-12-26 21:58:46 IST`
+- **Commit Message**: `chore(setup): add project template, agent wiring, and changelog scripts`
+
+### Progression Summary
+Added root .gitignore, PROMPT.md, and apk/assets docs from the project template.
+Completed setup wiring with READMEs plus keylogger scripts and source.
+Added update_changelog.py for the progression and changelog commit workflow.
+
+### Keylogger Report
+No .log file exists in setup/keylogger/Windows/logs/ yet (only .gitkeep).
+Keylogger source and build, run, and check scripts were added in this commit.
+Log comparison will begin once the Windows keylogger captures a session.
+
+---
+
 ﻿# Changelog
 
 ---
