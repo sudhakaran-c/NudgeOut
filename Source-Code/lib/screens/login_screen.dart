@@ -253,6 +253,22 @@ class _LoginScreenState extends State<LoginScreen> {
                                       ),
                               ),
                             ),
+                            if (!isSetup &&
+                                widget.controller.biometricEnabled) ...[
+                              const SizedBox(height: 12),
+                              SizedBox(
+                                height: 50,
+                                child: OutlinedButton.icon(
+                                  key: const Key('biometric_unlock_button'),
+                                  onPressed: busy
+                                      ? null
+                                      : () => widget.controller
+                                            .unlockWithBiometrics(),
+                                  icon: const Icon(Icons.fingerprint_rounded),
+                                  label: const Text('Unlock with fingerprint'),
+                                ),
+                              ),
+                            ],
                             const SizedBox(height: 14),
                             Text(
                               isSetup

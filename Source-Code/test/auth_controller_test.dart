@@ -3,12 +3,17 @@ import 'package:nudge_out/models/auth_models.dart';
 import 'package:nudge_out/state/auth_controller.dart';
 
 import 'fake_auth_store.dart';
+import 'fake_biometric_service.dart';
 
 void main() {
   group('AuthController', () {
     test('first launch requires local account setup', () async {
       final store = FakeAuthStore();
-      final auth = AuthController(store: store, passwordIterations: 25);
+      final auth = AuthController(
+        store: store,
+        biometrics: FakeBiometricService(available: false),
+        passwordIterations: 25,
+      );
 
       await auth.initialize();
 
@@ -21,7 +26,11 @@ void main() {
       'creates account with username/password and stores a salted hash',
       () async {
         final store = FakeAuthStore();
-        final auth = AuthController(store: store, passwordIterations: 25);
+        final auth = AuthController(
+          store: store,
+          biometrics: FakeBiometricService(available: false),
+          passwordIterations: 25,
+        );
         await auth.initialize();
 
         final created = await auth.createAccount(
@@ -64,6 +73,7 @@ void main() {
     test('rejects invalid or missing username/password', () async {
       final auth = AuthController(
         store: FakeAuthStore(),
+        biometrics: FakeBiometricService(available: false),
         passwordIterations: 25,
       );
       await auth.initialize();
@@ -91,7 +101,11 @@ void main() {
 
     test('requires matching username and password to unlock', () async {
       final store = FakeAuthStore();
-      final auth = AuthController(store: store, passwordIterations: 25);
+      final auth = AuthController(
+        store: store,
+        biometrics: FakeBiometricService(available: false),
+        passwordIterations: 25,
+      );
       await auth.initialize();
       await auth.createAccount(username: 'owner', password: 'secret123');
       await auth.signOut();
@@ -119,11 +133,19 @@ void main() {
 
     test('restores account across a cold start', () async {
       final store = FakeAuthStore();
-      final first = AuthController(store: store, passwordIterations: 25);
+      final first = AuthController(
+        store: store,
+        biometrics: FakeBiometricService(available: false),
+        passwordIterations: 25,
+      );
       await first.initialize();
       await first.createAccount(username: 'owner', password: 'secret123');
 
-      final second = AuthController(store: store, passwordIterations: 25);
+      final second = AuthController(
+        store: store,
+        biometrics: FakeBiometricService(available: false),
+        passwordIterations: 25,
+      );
       await second.initialize();
 
       expect(second.status, AuthStatus.signedOut);
@@ -139,7 +161,11 @@ void main() {
       'does not let a signed-in user replace the existing account',
       () async {
         final store = FakeAuthStore();
-        final auth = AuthController(store: store, passwordIterations: 25);
+        final auth = AuthController(
+          store: store,
+          biometrics: FakeBiometricService(available: false),
+          passwordIterations: 25,
+        );
         await auth.initialize();
         await auth.createAccount(username: 'owner', password: 'secret123');
 
@@ -155,5 +181,116 @@ void main() {
         expect(store.credential!.passwordHash, originalHash);
       },
     );
+
+    test('enables fingerprint unlock and restores it on cold start', () async {
+      final store = FakeAuthStore();
+      final biometrics = FakeBiometricService(available: true, result: true);
+      final auth = AuthController(
+        store: store,
+        biometrics: biometrics,
+        passwordIterations: 25,
+      );
+      await auth.initialize();
+      await auth.createAccount(username: 'owner', password: 'secret123');
+
+      expect(auth.biometricsAvailable, isTrue);
+      expect(auth.biometricEnabled, isFalse);
+
+      expect(await auth.enableBiometricUnlock(), isTrue);
+      expect(auth.biometricEnabled, isTrue);
+      expect(store.biometricEnabled, isTrue);
+      expect(biometrics.authenticateCalls, 1);
+
+      await auth.signOut();
+      expect(auth.status, AuthStatus.signedOut);
+
+      final second = AuthController(
+        store: store,
+        biometrics: biometrics,
+        passwordIterations: 25,
+      );
+      await second.initialize();
+
+      expect(second.status, AuthStatus.signedOut);
+      expect(second.biometricEnabled, isTrue);
+      expect(await second.unlockWithBiometrics(), isTrue);
+      expect(second.status, AuthStatus.signedIn);
+      expect(second.errorMessage, isNull);
+    });
+
+    test('failed or cancelled fingerprint keeps the app locked', () async {
+      final store = FakeAuthStore();
+      final biometrics = FakeBiometricService(available: true, result: true);
+      final auth = AuthController(
+        store: store,
+        biometrics: biometrics,
+        passwordIterations: 25,
+      );
+      await auth.initialize();
+      await auth.createAccount(username: 'owner', password: 'secret123');
+      await auth.enableBiometricUnlock();
+      await auth.signOut();
+
+      biometrics.result = false;
+      expect(await auth.unlockWithBiometrics(), isFalse);
+      expect(auth.status, AuthStatus.signedOut);
+      expect(auth.errorMessage, contains('Fingerprint not recognized'));
+      expect(
+        await auth.signIn(username: 'owner', password: 'secret123'),
+        isTrue,
+      );
+    });
+
+    test(
+      'rejects fingerprint unlock when unavailable or not enabled',
+      () async {
+        final unavailable = AuthController(
+          store: FakeAuthStore(),
+          biometrics: FakeBiometricService(available: false),
+          passwordIterations: 25,
+        );
+        await unavailable.initialize();
+        await unavailable.createAccount(
+          username: 'owner',
+          password: 'secret123',
+        );
+        expect(unavailable.biometricsAvailable, isFalse);
+        expect(await unavailable.enableBiometricUnlock(), isFalse);
+        expect(unavailable.errorMessage, contains('not available'));
+
+        final disabled = AuthController(
+          store: FakeAuthStore(),
+          biometrics: FakeBiometricService(available: true),
+          passwordIterations: 25,
+        );
+        await disabled.initialize();
+        await disabled.createAccount(username: 'owner', password: 'secret123');
+        await disabled.signOut();
+        expect(await disabled.unlockWithBiometrics(), isFalse);
+        expect(disabled.status, AuthStatus.signedOut);
+        expect(disabled.errorMessage, contains('not enabled'));
+      },
+    );
+
+    test('can disable fingerprint unlock', () async {
+      final store = FakeAuthStore();
+      final biometrics = FakeBiometricService(available: true, result: true);
+      final auth = AuthController(
+        store: store,
+        biometrics: biometrics,
+        passwordIterations: 25,
+      );
+      await auth.initialize();
+      await auth.createAccount(username: 'owner', password: 'secret123');
+      await auth.enableBiometricUnlock();
+
+      await auth.disableBiometricUnlock();
+
+      expect(auth.biometricEnabled, isFalse);
+      expect(store.biometricEnabled, isFalse);
+      await auth.signOut();
+      expect(await auth.unlockWithBiometrics(), isFalse);
+      expect(auth.status, AuthStatus.signedOut);
+    });
   });
 }

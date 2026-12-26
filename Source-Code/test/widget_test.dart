@@ -6,9 +6,14 @@ import 'package:nudge_out/state/nudge_controller.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'fake_auth_store.dart';
+import 'fake_biometric_service.dart';
 
 Future<AuthController> _createSignedInAuth() async {
-  final auth = AuthController(store: FakeAuthStore(), passwordIterations: 25);
+  final auth = AuthController(
+    store: FakeAuthStore(),
+    biometrics: FakeBiometricService(available: false),
+    passwordIterations: 25,
+  );
   await auth.initialize();
   await auth.createAccount(username: 'owner', password: 'secret123');
   return auth;
@@ -103,6 +108,7 @@ void main() {
         );
         final auth = AuthController(
           store: FakeAuthStore(),
+          biometrics: FakeBiometricService(available: false),
           passwordIterations: 25,
         );
         await auth.initialize();
@@ -170,5 +176,56 @@ void main() {
         expect(find.text('One Action Today'), findsOneWidget);
       },
     );
+
+    testWidgets('enables fingerprint unlock and unlocks the locked app', (
+      tester,
+    ) async {
+      final controller = NudgeController(
+        now: DateTime(2026, 12, 26),
+        seedSampleData: true,
+      );
+      final store = FakeAuthStore();
+      final biometrics = FakeBiometricService(available: true, result: true);
+      final auth = AuthController(
+        store: store,
+        biometrics: biometrics,
+        passwordIterations: 25,
+      );
+      await auth.initialize();
+      await auth.createAccount(username: 'owner', password: 'secret123');
+
+      await tester.pumpWidget(
+        NudgeOutApp(controller: controller, authController: auth),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('biometric_toggle_button')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('biometric_toggle_button')));
+      await tester.pumpAndSettle();
+      expect(auth.biometricEnabled, isTrue);
+      expect(store.biometricEnabled, isTrue);
+
+      await tester.tap(find.byKey(const Key('sign_out_button')));
+      await tester.pumpAndSettle();
+      expect(find.text('Welcome back'), findsOneWidget);
+      expect(find.byKey(const Key('biometric_unlock_button')), findsOneWidget);
+
+      biometrics.result = false;
+      await tester.tap(find.byKey(const Key('biometric_unlock_button')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Fingerprint not recognized. Use your password or try again.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('One Action Today'), findsNothing);
+
+      biometrics.result = true;
+      await tester.tap(find.byKey(const Key('biometric_unlock_button')));
+      await tester.pumpAndSettle();
+      expect(find.text('One Action Today'), findsOneWidget);
+      expect(auth.status, AuthStatus.signedIn);
+    });
   });
 }

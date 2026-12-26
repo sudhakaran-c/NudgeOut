@@ -81,7 +81,32 @@ class _AuthGate extends StatelessWidget {
           case AuthStatus.signedIn:
             return HomeShell(
               controller: controller,
+              biometricsAvailable: authController.biometricsAvailable,
+              biometricEnabled: authController.biometricEnabled,
+              onEnableBiometrics: () async {
+                final enabled = await authController.enableBiometricUnlock();
+                if (!context.mounted) return;
+                final message = enabled
+                    ? 'Fingerprint unlock enabled.'
+                    : authController.errorMessage ??
+                          'Fingerprint verification failed.';
+                ScaffoldMessenger.of(context)
+                  ..hideCurrentSnackBar()
+                  ..showSnackBar(SnackBar(content: Text(message)));
+              },
+              onDisableBiometrics: () async {
+                await authController.disableBiometricUnlock();
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context)
+                  ..hideCurrentSnackBar()
+                  ..showSnackBar(
+                    const SnackBar(
+                      content: Text('Fingerprint unlock disabled.'),
+                    ),
+                  );
+              },
               onSignOut: () {
+                ScaffoldMessenger.of(context).hideCurrentSnackBar();
                 authController.signOut();
               },
             );

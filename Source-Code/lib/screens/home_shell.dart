@@ -8,10 +8,22 @@ import 'today_screen.dart';
 
 /// Root navigation shell with 3 focused tabs: Today, Log, Momentum.
 class HomeShell extends StatefulWidget {
-  const HomeShell({super.key, required this.controller, this.onSignOut});
+  const HomeShell({
+    super.key,
+    required this.controller,
+    this.onSignOut,
+    this.biometricsAvailable = false,
+    this.biometricEnabled = false,
+    this.onEnableBiometrics,
+    this.onDisableBiometrics,
+  });
 
   final NudgeController controller;
   final VoidCallback? onSignOut;
+  final bool biometricsAvailable;
+  final bool biometricEnabled;
+  final VoidCallback? onEnableBiometrics;
+  final VoidCallback? onDisableBiometrics;
 
   @override
   State<HomeShell> createState() => _HomeShellState();
@@ -45,6 +57,21 @@ class _HomeShellState extends State<HomeShell> {
               ],
             ),
             actions: [
+              if (widget.biometricsAvailable)
+                IconButton(
+                  key: const Key('biometric_toggle_button'),
+                  tooltip: widget.biometricEnabled
+                      ? 'Disable fingerprint unlock'
+                      : 'Enable fingerprint unlock',
+                  onPressed: widget.biometricEnabled
+                      ? widget.onDisableBiometrics
+                      : widget.onEnableBiometrics,
+                  icon: Icon(
+                    widget.biometricEnabled
+                        ? Icons.fingerprint_rounded
+                        : Icons.fingerprint,
+                  ),
+                ),
               if (widget.onSignOut != null)
                 IconButton(
                   key: const Key('sign_out_button'),

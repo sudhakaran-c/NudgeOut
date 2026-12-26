@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../data/auth_store.dart';
+import '../data/biometric_service.dart';
 import '../models/auth_models.dart';
 
 enum AuthStatus { loading, needsSetup, signedOut, signedIn }
@@ -8,27 +9,37 @@ enum AuthStatus { loading, needsSetup, signedOut, signedIn }
 class AuthController extends ChangeNotifier {
   AuthController({
     AuthStore? store,
+    BiometricService? biometrics,
     this.passwordIterations = kDefaultPasswordIterations,
-  }) : _store = store ?? SharedPreferencesAuthStore();
+  }) : _store = store ?? SharedPreferencesAuthStore(),
+       _biometrics = biometrics ?? LocalAuthBiometricService();
 
   final AuthStore _store;
+  final BiometricService _biometrics;
   final int passwordIterations;
 
   AuthStatus _status = AuthStatus.loading;
   StoredCredential? _credential;
   String? _errorMessage;
   bool _busy = false;
+  bool _biometricAvailable = false;
+  bool _biometricEnabled = false;
 
   AuthStatus get status => _status;
   String? get errorMessage => _errorMessage;
   bool get isBusy => _busy;
   String? get username => _credential?.username;
+  bool get biometricsAvailable => _biometricAvailable && _credential != null;
+  bool get biometricEnabled => _biometricEnabled && biometricsAvailable;
 
   Future<void> initialize() async {
     _errorMessage = null;
     final credential = await _store.readCredential();
     _credential = credential;
     _status = credential == null ? AuthStatus.needsSetup : AuthStatus.signedOut;
+    _biometricAvailable = await _biometrics.isAvailable();
+    _biometricEnabled =
+        credential != null && await _store.readBiometricEnabled();
     notifyListeners();
   }
 
@@ -140,6 +151,93 @@ class AuthController extends ChangeNotifier {
     _status = AuthStatus.signedOut;
     _errorMessage = null;
     notifyListeners();
+  }
+
+  Future<bool> enableBiometricUnlock() async {
+    if (_busy) {
+      return false;
+    }
+    if (_credential == null) {
+      _errorMessage = 'Create or sign in to an account first.';
+      notifyListeners();
+      return false;
+    }
+    if (!_biometricAvailable) {
+      _errorMessage = 'Fingerprint is not available on this device.';
+      notifyListeners();
+      return false;
+    }
+
+    _busy = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final verified = await _biometrics.authenticate(
+        reason: 'Confirm fingerprint to enable NudgeOut unlock',
+      );
+      if (!verified) {
+        _errorMessage = 'Fingerprint verification failed or was cancelled.';
+        return false;
+      }
+      await _store.writeBiometricEnabled(true);
+      _biometricEnabled = true;
+      return true;
+    } catch (_) {
+      _errorMessage = 'Could not enable fingerprint unlock.';
+      return false;
+    } finally {
+      _busy = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> disableBiometricUnlock() async {
+    if (!_biometricEnabled) {
+      return;
+    }
+    try {
+      await _store.writeBiometricEnabled(false);
+    } catch (_) {
+      // Keep the in-memory state consistent even if storage fails.
+    }
+    _biometricEnabled = false;
+    _errorMessage = null;
+    notifyListeners();
+  }
+
+  Future<bool> unlockWithBiometrics() async {
+    if (_busy) {
+      return false;
+    }
+    if (_credential == null || !_biometricAvailable || !_biometricEnabled) {
+      _errorMessage = 'Fingerprint unlock is not enabled for this account.';
+      notifyListeners();
+      return false;
+    }
+
+    _busy = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final verified = await _biometrics.authenticate(
+        reason: 'Unlock NudgeOut',
+      );
+      if (!verified) {
+        _errorMessage =
+            'Fingerprint not recognized. Use your password or try again.';
+        return false;
+      }
+      _status = AuthStatus.signedIn;
+      return true;
+    } catch (_) {
+      _errorMessage = 'Fingerprint verification failed. Use your password.';
+      return false;
+    } finally {
+      _busy = false;
+      notifyListeners();
+    }
   }
 
   static String? validateUsername(String username) {
