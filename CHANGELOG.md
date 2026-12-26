@@ -4,6 +4,27 @@ All notable commit-by-commit progressions for this project are documented in thi
 
 ---
 
+## [2afb2b3] - 2026-12-26 23:30:25 IST
+
+- **Progression**: `76ca903` --> `4b17662` --> `2afb2b3`
+- **Old Commit Hash**: `76ca903` (changelog commit: `4b17662`)
+- **New Commit Hash**: `2afb2b3`
+- **Timestamp (IST)**: `2026-12-26 23:30:25 IST`
+- **Commit Message**: `docs(readme): document complete app workflow`
+
+### Progression Summary
+Added a root README.md documenting the complete NudgeOut app workflow.
+Covered local account setup, login gate, optional fingerprint unlock, and password fallback.
+Documented daily task entry, completion tracking, pending-task reports, and 14-day Log and Report tabs.
+Listed local persistence, screen responsibilities, project structure, and run/test commands.
+
+### Keylogger Report
+No .log files exist in setup/keylogger/Windows/logs/ beyond .gitkeep.
+The keylogger comparison therefore reports no recorded keyboard activity or windows.
+This documentation-only change was validated via git diff and introduces no code behavior changes.
+
+---
+
 ## [76ca903] - 2026-12-26 22:44:10 IST
 
 - **Progression**: `4bbc4f7` --> `6cf4aaf` --> `76ca903`
