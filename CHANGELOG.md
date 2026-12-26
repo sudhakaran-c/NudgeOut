@@ -4,6 +4,26 @@ All notable commit-by-commit progressions for this project are documented in thi
 
 ---
 
+## [6c21df6] - 2026-12-26 22:23:14 IST
+
+- **Progression**: `ddef21e` --> `6dee820` --> `6c21df6`
+- **Old Commit Hash**: `ddef21e` (changelog commit: `6dee820`)
+- **New Commit Hash**: `6c21df6`
+- **Timestamp (IST)**: `2026-12-26 22:23:14 IST`
+- **Commit Message**: `feat(auth,ui): add local login gate and grey theme`
+
+### Progression Summary
+Added a local username and password login gate using salted PBKDF2 hashes and no email requirement.
+Made first launch create the local account, gated app content behind login, and added a lock button to sign out.
+Restyled NudgeOut with a monochrome grey Material 3 theme, soft cards, grey gradients, and refined controls.
+
+### Keylogger Report
+No .log file exists in setup/keylogger/Windows/logs/ (only .gitkeep).
+This commit changed Flutter authentication, UI theme, dependencies, and tests only.
+Keylogger comparison remains unavailable until a session log is captured.
+
+---
+
 ## [ddef21e] - 2026-12-26 22:04:18 IST
 
 - **Progression**: `97f1c48` --> `8a09a58` --> `ddef21e`
