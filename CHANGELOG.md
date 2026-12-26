@@ -4,6 +4,27 @@ All notable commit-by-commit progressions for this project are documented in thi
 
 ---
 
+## [4bbc4f7] - 2026-12-26 22:43:50 IST
+
+- **Progression**: `6c21df6` --> `ae4523d` --> `4bbc4f7`
+- **Old Commit Hash**: `6c21df6` (changelog commit: `ae4523d`)
+- **New Commit Hash**: `4bbc4f7`
+- **Timestamp (IST)**: `2026-12-26 22:43:50 IST`
+- **Commit Message**: `feat(auth): add fingerprint unlock option`
+
+### Progression Summary
+Added optional fingerprint unlock backed by local_auth with password fallback.
+Added fingerprint enable/disable from the app bar and unlock button on login.
+Configured Android/iOS biometric permissions plus desktop plugin registration.
+Expanded auth unit/widget tests covering enable, failed scan, disable, and unlock flows.
+
+### Keylogger Report
+No .log files exist in setup/keylogger/Windows/logs/ beyond .gitkeep.
+The keylogger comparison therefore reports no recorded keyboard activity or windows.
+Auth and fingerprint changes were validated via git diff, flutter analyze, and 13 passing tests.
+
+---
+
 ## [6c21df6] - 2026-12-26 22:23:14 IST
 
 - **Progression**: `ddef21e` --> `6dee820` --> `6c21df6`
